@@ -1,0 +1,13 @@
+# SDCC intermediate files (only .c and .hex are kept)
+*.asm
+*.ihx
+*.lk
+*.lst
+*.map
+*.mem
+*.rel
+*.rst
+*.sym
+*.cdb
+*.omf
+*.adb
