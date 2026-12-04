@@ -24,7 +24,9 @@ while ((Get-Date) -lt $deadline) {
     }
     $try++
     Write-Host ("[{0:HH:mm:ss}] attempt {1}: waiting for the chip - power-cycle the sensor now" -f (Get-Date), $try)
-    $out = & python -m stcgal -P stc8g -p $Port -t 24000 -b 115200 $Hex 2>&1 | Out-String
+    # -t 24000: firmware timing assumes the 24 MHz IRC
+    # reset_pin_enabled=false: P5.4 (shared with RST) must stay a GPIO, it drives the solenoid
+    $out = & python -m stcgal -P stc8g -p $Port -t 24000 -b 115200 -o reset_pin_enabled=false $Hex 2>&1 | Out-String
     Write-Host $out
     if ($out -match 'Finishing write: done') {
         Write-Host "FLASH OK" -ForegroundColor Green

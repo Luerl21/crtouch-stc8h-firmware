@@ -1,6 +1,6 @@
 <#
-  Builds every firmware in this repo with SDCC and copies the two main
-  firmwares to .\release\.
+  Builds both CR-Touch firmwares (from crtouch\crtouch.c) and the test firmwares
+  with SDCC. The two main .hex files end up in .\release\.
 
   Usage:   .\build.ps1                  # SDCC on PATH or in %LOCALAPPDATA%\sdcc\bin
            .\build.ps1 -SdccBin C:\SDCC\bin
@@ -17,31 +17,32 @@ if ($SdccBin) {
 }
 if (-not (Get-Command sdcc -ErrorAction SilentlyContinue)) { throw "sdcc not found. Install SDCC or pass -SdccBin." }
 
-# folder/source name -> release file name ('' = not released)
-$targets = [ordered]@{
-    'crtouch'         = 'crtouch_out_T.hex'
-    'crtouch_origout' = 'crtouch_out_original.hex'
-    'blink'           = ''
-    'pinscan'         = ''
-    'inscan'          = ''
-    'soltest'         = ''
+function Build-Hex([string]$Src, [string]$OutDir, [string]$Name, [string[]]$Defines) {
+    New-Item -ItemType Directory -Force $OutDir | Out-Null
+    $args = @('-mmcs51', '--model-small') + ($Defines | ForEach-Object { "-D$_" }) + @('-o', "$OutDir\$Name.ihx", $Src)
+    & sdcc @args
+    if ($LASTEXITCODE -ne 0) { throw "sdcc failed for $Name" }
+    & packihx "$OutDir\$Name.ihx" | Set-Content -Encoding ascii "$OutDir\$Name.hex"
+    $rom = (Select-String -Path "$OutDir\$Name.mem" -Pattern 'ROM/EPROM/FLASH').Line
+    if ($rom) { Write-Host "    $($rom.Trim())" }
+    return "$OutDir\$Name.hex"
 }
 
 New-Item -ItemType Directory -Force "$root\release" | Out-Null
 
-foreach ($name in $targets.Keys) {
-    $dir = Join-Path $root $name
-    Push-Location $dir
-    try {
-        Write-Host "==> $name" -ForegroundColor Cyan
-        & sdcc -mmcs51 --model-small "$name.c"
-        if ($LASTEXITCODE -ne 0) { throw "sdcc failed for $name" }
-        & packihx "$name.ihx" | Set-Content -Encoding ascii "$name.hex"
-        $rom = (Select-String -Path "$name.mem" -Pattern 'ROM/EPROM/FLASH').Line
-        if ($rom) { Write-Host "    $($rom.Trim())" }
-        if ($targets[$name]) {
-            Copy-Item "$name.hex" (Join-Path "$root\release" $targets[$name]) -Force
-            Write-Host "    -> release\$($targets[$name])" -ForegroundColor Green
-        }
-    } finally { Pop-Location }
+$main = @(
+    @{ Name = 'crtouch_out_T';        Defines = @() },
+    @{ Name = 'crtouch_out_original'; Defines = @('OUT_ORIGINAL') }
+)
+foreach ($v in $main) {
+    Write-Host "==> $($v.Name)" -ForegroundColor Cyan
+    $hex = Build-Hex "$root\crtouch\crtouch.c" "$root\build\$($v.Name)" $v.Name $v.Defines
+    Copy-Item $hex "$root\release\$($v.Name).hex" -Force
+    Write-Host "    -> release\$($v.Name).hex" -ForegroundColor Green
+}
+
+foreach ($t in 'blink', 'pinscan', 'inscan', 'soltest') {
+    Write-Host "==> $t" -ForegroundColor Cyan
+    $hex = Build-Hex "$root\$t\$t.c" "$root\build\$t" $t @()
+    Copy-Item $hex "$root\$t\$t.hex" -Force
 }
