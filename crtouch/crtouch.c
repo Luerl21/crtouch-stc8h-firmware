@@ -18,7 +18,7 @@
  *   P5.4  SOL      solenoid MOSFET, 1 = energised = pin pushed out and held
  *   P1.1  BLUE LED, P1.2 RED LED, both active LOW (open-drain)
  *   OUT   P3.1 or P1.0, see above
- *   Unused pins are quasi-bidirectional (weak pull-up) so nothing floats.
+ *   Inputs and unused pins are high-Z (as in the first working build).
  *
  * Protocol (pulse widths from the BLTouch specification, any host must send these):
  *    647 us  ( 10 deg)  DEPLOY    pin out, OUT LOW, BLUE.
@@ -300,10 +300,12 @@ void main(void)
     P5M0 = (unsigned char)((P5M0 & ~0x30) | 0x10);
     SOL = 0;
 
-    /* P1.1/P1.2 open-drain (LEDs), rest quasi-bidirectional */
-    P1M1 = 0x06; P1M0 = 0x06;
-    /* all of P3 quasi-bidirectional: PWM In and OPTO get the weak pull-up */
-    P3M1 = 0x00; P3M0 = 0x00;
+    /* P1.1/P1.2 open-drain (LEDs), rest high-Z.
+       Do NOT make the unused P1 pins quasi-bidirectional: on the real board that
+       turned the BLUE LED off completely (tested 2026-12-05). */
+    P1M1 = 0xFF; P1M0 = 0x06;
+    /* P3 high-Z: PWM In is driven by the host, OPTO is driven by the board */
+    P3M1 = 0xFF; P3M0 = 0x00;
     /* OUT push-pull (power-on default) */
     OUT = 0;
     out_push_pull();
